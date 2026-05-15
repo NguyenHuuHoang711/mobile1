@@ -7,6 +7,8 @@ class Guide {
   final double ratingAvg;
   final int reviewCount;
   final String? videoUrl;
+  final String? description;
+  final double pricePerHour;
   final String location;
   final User user;
 
@@ -17,6 +19,8 @@ class Guide {
     required this.ratingAvg,
     required this.reviewCount,
     this.videoUrl,
+    this.description,
+    this.pricePerHour = 0.0,
     required this.location,
     required this.user,
   });
@@ -25,10 +29,17 @@ class Guide {
     return Guide(
       userId: json['user_id'] as String,
       languages: List<String>.from(json['languages'] as List? ?? []),
-      pricingRules: json['pricing_rules'] as Map<String, dynamic>? ?? {},
-      ratingAvg: (json['rating_avg'] as num?)?.toDouble() ?? 0.0,
+      pricingRules: () {
+        final pr = json['pricing_rules'];
+        if (pr is Map<String, dynamic>) return pr;
+        if (pr is Map) return Map<String, dynamic>.from(pr);
+        return <String, dynamic>{};
+      }(),
+      ratingAvg: double.tryParse(json['rating_avg']?.toString() ?? '0') ?? 0.0,
       reviewCount: json['review_count'] as int? ?? 0,
       videoUrl: json['video_url'] as String?,
+      description: json['description'] as String?,
+      pricePerHour: (json['price_per_hour'] as num?)?.toDouble() ?? 0.0,
       location: json['location'] as String? ?? '',
       user: User.fromJson(json['User'] as Map<String, dynamic>),
     );
@@ -42,6 +53,8 @@ class Guide {
       'rating_avg': ratingAvg,
       'review_count': reviewCount,
       'video_url': videoUrl,
+      'description': description,
+      'price_per_hour': pricePerHour,
       'location': location,
       'User': user.toJson(),
     };

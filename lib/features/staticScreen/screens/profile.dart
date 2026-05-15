@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import 'settings.dart'; // Import trang cài đặt
+import '../services/user_service.dart';
+import '../models/index.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -27,62 +30,102 @@ class ProfileScreen extends StatelessWidget {
 
   // 1. Header: Ảnh bìa + Avatar + Icon Cài đặt
   Widget _buildHeader(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Image.network(
-          'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&q=80&w=800',
-          height: 180,
-          width: double.infinity,
-          fit: BoxFit.cover,
-        ),
-        Positioned(
-          top: 40,
-          right: 15,
-          child: IconButton(
-            icon: const Icon(Icons.settings, color: Colors.white, size: 28),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const SettingsScreen()),
+    final userService = Provider.of<UserService>(context, listen: false);
+    final future = () async {
+      const url = '/api/v1/users/me';
+      debugPrint('========== PROFILE REQUEST ==========');
+      debugPrint(url);
+      final u = await userService.getCurrentUser();
+      debugPrint('========== PROFILE RESPONSE ==========');
+      debugPrint(u.toJson().toString());
+      return u;
+    }();
+
+    return FutureBuilder<User>(
+      future: future,
+      builder: (context, snapshot) {
+        final isLoading = snapshot.connectionState == ConnectionState.waiting;
+        final user = snapshot.data;
+
+        final avatarUrl =
+            user?.avatarUrl ??
+            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200';
+        final fullName =
+            ((user?.firstName ?? '') + ' ' + (user?.lastName ?? '')).trim();
+        final displayName = fullName.isEmpty ? 'Yoo Jin' : fullName;
+        final email = user?.email ?? 'yoojin@gmail.com';
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Image.network(
+              'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&q=80&w=800',
+              height: 180,
+              width: double.infinity,
+              fit: BoxFit.cover,
             ),
-          ),
-        ),
-        Positioned(
-          bottom: -40,
-          left: 20,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const CircleAvatar(
-                radius: 45,
-                backgroundImage: NetworkImage(
-                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+            Positioned(
+              top: 40,
+              right: 15,
+              child: IconButton(
+                icon: const Icon(Icons.settings, color: Colors.white, size: 28),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SettingsScreen(),
+                  ),
                 ),
               ),
-              const SizedBox(width: 15),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
-                    Text(
-                      'Yoo Jin',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
+            ),
+            Positioned(
+              bottom: -40,
+              left: 20,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  CircleAvatar(
+                    radius: 45,
+                    backgroundImage: NetworkImage(avatarUrl),
+                  ),
+                  const SizedBox(width: 15),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          displayName,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          email,
+                          style: const TextStyle(
+                            color: hintColor,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (isLoading)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6),
+                            child: SizedBox(
+                              height: 12,
+                              width: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                      ],
                     ),
-                    Text(
-                      'yoojin@gmail.com',
-                      style: TextStyle(color: hintColor, fontSize: 13),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 

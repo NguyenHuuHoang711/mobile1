@@ -1,12 +1,89 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
 import 'add_friend.dart';
+import 'package:provider/provider.dart';
+import '../services/api_client.dart';
+import '../services/conversation_service.dart';
+import '../models/index.dart';
 
-class ChatDetailScreen extends StatelessWidget {
+class ChatDetailScreen extends StatefulWidget {
   final String name;
   final String avatar;
+  final String? conversationId;
 
-  const ChatDetailScreen({super.key, required this.name, required this.avatar});
+  const ChatDetailScreen({
+    super.key,
+    required this.name,
+    required this.avatar,
+    this.conversationId,
+  });
+
+  @override
+  State<ChatDetailScreen> createState() => _ChatDetailScreenState();
+}
+
+class _ChatDetailScreenState extends State<ChatDetailScreen> {
+  List<Message> _messages = [];
+  bool _isLoading = false;
+  String? _error;
+  final TextEditingController _controller = TextEditingController();
+
+  ConversationService? _conversationService;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final apiClient = Provider.of<ApiClient>(context, listen: false);
+      _conversationService = ConversationService(apiClient);
+      if (widget.conversationId != null) {
+        _fetchMessages();
+      }
+    });
+  }
+
+  Future<void> _fetchMessages() async {
+    if (widget.conversationId == null) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final msgs = await _conversationService!.getMessages(
+        widget.conversationId!,
+      );
+      print('[FETCH MESSAGES] $msgs');
+      setState(() {
+        _messages = msgs;
+        _isLoading = false;
+      });
+    } catch (e) {
+      print('[API ERROR] $e');
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || widget.conversationId == null) return;
+    try {
+      print('[SEND MESSAGE] $text');
+      final msg = await _conversationService!.sendMessage(
+        conversationId: widget.conversationId!,
+        content: text,
+      );
+      print('[NEW MESSAGE RESPONSE] $msg');
+      setState(() {
+        _messages.add(msg);
+        _controller.clear();
+      });
+    } catch (e) {
+      print('[API ERROR] $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,10 +98,13 @@ class ChatDetailScreen extends StatelessWidget {
         ),
         title: Row(
           children: [
-            CircleAvatar(radius: 16, backgroundImage: NetworkImage(avatar)),
+            CircleAvatar(
+              radius: 16,
+              backgroundImage: NetworkImage(widget.avatar),
+            ),
             const SizedBox(width: 10),
             Text(
-              name,
+              widget.name,
               style: const TextStyle(
                 color: textColor,
                 fontSize: 16,
@@ -55,36 +135,45 @@ class ChatDetailScreen extends StatelessWidget {
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                const Center(
-                  child: Text(
-                    'Jan 28, 2020',
-                    style: TextStyle(color: hintColor, fontSize: 12),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                ? Center(child: Text('Error: $_error'))
+                : ListView.builder(
+                    padding: const EdgeInsets.all(20),
+                    itemCount: _messages.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return const Center(
+                          child: Text(
+                            'Messages',
+                            style: TextStyle(color: hintColor, fontSize: 12),
+                          ),
+                        );
+                      }
+                      final m = _messages[index - 1];
+                      final currentUserId = '';
+                      final isMe =
+                          m.senderId ==
+                          currentUserId; // determine if message is from current user (no auth context available)
+                      if (isMe) {
+                        return _buildOutgoingMessage(m.content);
+                      } else {
+                        final avatarUrl = m.sender?.avatarUrl ?? widget.avatar;
+                        final time = m.createdAt
+                            .toIso8601String()
+                            .split('T')
+                            .last
+                            .split('.')
+                            .first;
+                        return _buildIncomingMessage(
+                          m.content,
+                          time,
+                          avatarUrl,
+                        );
+                      }
+                    },
                   ),
-                ),
-                const SizedBox(height: 20),
-                _buildIncomingMessage('hi, this is $name', '10:30 AM', avatar),
-                _buildIncomingMessage(
-                  'It is a long established fact that a reader will be distracted by the',
-                  '',
-                  avatar,
-                  hideAvatar: true,
-                ),
-                const SizedBox(height: 10),
-                const Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '10:31 AM',
-                    style: TextStyle(color: hintColor, fontSize: 11),
-                  ),
-                ),
-                const SizedBox(height: 5),
-                _buildOutgoingMessage("as opposed to using 'Content here"),
-                _buildOutgoingMessage("There are many variations of passages"),
-              ],
-            ),
           ),
           _buildInputBar(),
         ],
@@ -118,7 +207,7 @@ class ChatDetailScreen extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 5),
                     child: Text(
-                      '$name  $time',
+                      '${widget.name}  $time',
                       style: const TextStyle(fontSize: 11, color: hintColor),
                     ),
                   ),
@@ -210,8 +299,9 @@ class ChatDetailScreen extends StatelessWidget {
                   color: const Color(0xFFF5F5F5),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const TextField(
-                  decoration: InputDecoration(
+                child: TextField(
+                  controller: _controller,
+                  decoration: const InputDecoration(
                     hintText: 'Type message',
                     hintStyle: TextStyle(color: hintColor),
                     border: InputBorder.none,
@@ -220,13 +310,16 @@ class ChatDetailScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 15),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: const BoxDecoration(
-                color: primaryColor,
-                shape: BoxShape.circle,
+            GestureDetector(
+              onTap: _sendMessage,
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: const BoxDecoration(
+                  color: primaryColor,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.send, color: Colors.white, size: 18),
               ),
-              child: const Icon(Icons.send, color: Colors.white, size: 18),
             ),
           ],
         ),

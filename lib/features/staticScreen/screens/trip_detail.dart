@@ -1,8 +1,84 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../core/constants.dart';
+import '../services/trip_service.dart';
+import '../models/index.dart';
 
-class TripDetailScreen extends StatelessWidget {
-  const TripDetailScreen({super.key});
+class TripDetailScreen extends StatefulWidget {
+  final String tripId;
+
+  const TripDetailScreen({super.key, required this.tripId});
+
+  @override
+  State<TripDetailScreen> createState() => _TripDetailScreenState();
+}
+
+class _TripDetailScreenState extends State<TripDetailScreen> {
+  Trip? _trip;
+  bool _isLoading = true;
+  String? _error;
+  bool _isFinishing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchTripDetails();
+  }
+
+  Future<void> _fetchTripDetails() async {
+    final tripService = Provider.of<TripService>(context, listen: false);
+
+    try {
+      debugPrint('========== FETCH TRIP DETAIL ==========');
+      final trip = await tripService.getTripById(widget.tripId);
+      debugPrint(trip.toJson().toString());
+
+      debugPrint('========== FETCH OFFERS ==========');
+      debugPrint('Getting offers for trip: ${widget.tripId}');
+
+      setState(() {
+        _trip = trip;
+        _isLoading = false;
+        _error = null;
+      });
+    } catch (e) {
+      debugPrint('========== TRIP DETAIL ERROR ==========');
+      debugPrint(e.toString());
+      setState(() {
+        _isLoading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  Future<void> _handleMarkFinished() async {
+    setState(() => _isFinishing = true);
+
+    try {
+      debugPrint('========== MARK FINISHED ==========');
+      debugPrint('Marking trip ${widget.tripId} as finished');
+
+      setState(() => _isFinishing = false);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Trip marked as finished')),
+        );
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      debugPrint('========== TRIP DETAIL ERROR ==========');
+      debugPrint(e.toString());
+
+      setState(() => _isFinishing = false);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,66 +101,87 @@ class TripDetailScreen extends StatelessWidget {
         ),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeaderImage(),
-            const SizedBox(height: 30),
-
-            _buildInfoRow('Date', 'Feb 2, 2020'),
-            _buildInfoRow('Time', '8:00AM - 10:00AM'),
-            _buildInfoRow('Guide', 'Emmy', isGuide: true),
-            _buildInfoRow('Number of Travelers', '2'),
-
-            const SizedBox(height: 10),
-
-            const Text(
-              'Attractions',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                _buildAttractionChip('Ho Guom'),
-                _buildAttractionChip('Ho Hoan Kiem'),
-                _buildAttractionChip('Pho 12 Pho Kim Ma'),
-              ],
-            ),
-
-            const SizedBox(height: 40),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [
-                Text(
-                  'Fee',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Text(
+                    'Error: $_error',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHeaderImage(),
+                      const SizedBox(height: 30),
+                      _buildInfoRow('Date', _trip?.date ?? 'N/A'),
+                      _buildInfoRow(
+                        'Time',
+                        '${_trip?.startTime ?? ''} - ${_trip?.endTime ?? ''}',
+                      ),
+                      _buildInfoRow(
+                        'Guide',
+                        _trip?.guide?.firstName ?? 'N/A',
+                        isGuide: true,
+                      ),
+                      _buildInfoRow(
+                        'Number of Travelers',
+                        '${_trip?.travelerCount ?? 0}',
+                      ),
+                      const SizedBox(height: 10),
+                      if (_trip?.attractions.isNotEmpty ?? false)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Attractions',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                for (var attraction in _trip!.attractions)
+                                  _buildAttractionChip(attraction),
+                              ],
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 40),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Fee',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: textColor,
+                            ),
+                          ),
+                          Text(
+                            '\$${_trip?.fee ?? '0.00'}',
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: primaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 40),
+                      _buildMarkFinishedButton(),
+                    ],
                   ),
                 ),
-                Text(
-                  '\$20.00',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: primaryColor,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 40),
-
-            // Nút Mark Finished đã được thêm sự kiện Navigator.pop
-            _buildMarkFinishedButton(context),
-          ],
-        ),
-      ),
     );
   }
 
@@ -105,12 +202,12 @@ class TripDetailScreen extends StatelessWidget {
           bottom: 12,
           left: 12,
           child: Row(
-            children: const [
-              Icon(Icons.location_on, color: Colors.white, size: 18),
-              SizedBox(width: 4),
+            children: [
+              const Icon(Icons.location_on, color: Colors.white, size: 18),
+              const SizedBox(width: 4),
               Text(
-                'Danang, Vietnam',
-                style: TextStyle(
+                _trip?.location ?? 'N/A',
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -128,10 +225,11 @@ class TripDetailScreen extends StatelessWidget {
               color: Colors.white,
               shape: BoxShape.circle,
             ),
-            child: const CircleAvatar(
+            child: CircleAvatar(
               radius: 40,
               backgroundImage: NetworkImage(
-                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+                _trip?.guide?.avatarUrl ??
+                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
               ),
             ),
           ),
@@ -186,20 +284,10 @@ class TripDetailScreen extends StatelessWidget {
     );
   }
 
-  // Cập nhật hàm build nút bấm để nhận context và thực hiện quay lại trang cũ
-  Widget _buildMarkFinishedButton(BuildContext context) {
+  Widget _buildMarkFinishedButton() {
     return Center(
       child: InkWell(
-        onTap: () {
-          // Hiện thông báo nhẹ và quay lại trang My Trips
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Trip marked as finished!'),
-              duration: Duration(seconds: 1),
-            ),
-          );
-          Navigator.pop(context);
-        },
+        onTap: _isFinishing ? null : _handleMarkFinished,
         borderRadius: BorderRadius.circular(25),
         child: Container(
           width: 180,
@@ -210,13 +298,17 @@ class TripDetailScreen extends StatelessWidget {
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.check, color: textColor, size: 20),
-              SizedBox(width: 8),
+            children: [
+              Icon(
+                Icons.check,
+                color: _isFinishing ? Colors.grey : textColor,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
               Text(
-                'Mark Finished',
+                _isFinishing ? 'Finishing...' : 'Mark Finished',
                 style: TextStyle(
-                  color: textColor,
+                  color: _isFinishing ? Colors.grey : textColor,
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
                 ),

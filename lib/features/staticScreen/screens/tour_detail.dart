@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../core/constants.dart';
+import '../services/tour_service.dart';
+import '../models/index.dart';
 
 class TourDetailScreen extends StatefulWidget {
   // Thêm 3 biến này để nhận dữ liệu từ trang Explore
   final String title;
   final String price;
   final String imgUrl;
+  final String? tourId;
 
   const TourDetailScreen({
     super.key,
     required this.title,
     required this.price,
     required this.imgUrl,
+    this.tourId,
   });
 
   @override
@@ -20,6 +25,10 @@ class TourDetailScreen extends StatefulWidget {
 
 class _TourDetailScreenState extends State<TourDetailScreen> {
   int _selectedDay = 1; // 1: Day 1, 2: Day 2
+  Tour? _tour;
+  bool _isLoading = false;
+  String? _error;
+  bool _isBooking = false;
 
   @override
   Widget build(BuildContext context) {
@@ -59,13 +68,15 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
             width: double.infinity,
             height: 50,
             child: ElevatedButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Đang chuyển đến trang đặt tour...'),
-                  ),
-                );
-              },
+              onPressed: widget.tourId == null
+                  ? () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Đang chuyển đến trang đặt tour...'),
+                        ),
+                      );
+                    }
+                  : (_isBooking ? null : _handleBook),
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryColor,
                 elevation: 0,
@@ -88,12 +99,72 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
     );
   }
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.tourId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fetchTour());
+    }
+  }
+
+  Future<void> _fetchTour() async {
+    final tourService = Provider.of<TourService>(context, listen: false);
+    setState(() => _isLoading = true);
+    try {
+      final tour = await tourService.getTourById(widget.tourId!);
+      debugPrint('========== TOUR DETAIL REQUEST ==========');
+      debugPrint(tour.toJson().toString());
+      setState(() {
+        _tour = tour;
+        _isLoading = false;
+        _error = null;
+      });
+    } catch (e) {
+      debugPrint('========== TOUR DETAIL ERROR ==========>');
+      debugPrint(e.toString());
+      setState(() {
+        _isLoading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  Future<void> _handleBook() async {
+    if (widget.tourId == null) return;
+    final tourService = Provider.of<TourService>(context, listen: false);
+    setState(() => _isBooking = true);
+    try {
+      final res = await tourService.bookTour(widget.tourId!);
+      debugPrint('========== BOOK TOUR RESPONSE ==========');
+      try {
+        debugPrint(res.toString());
+      } catch (_) {}
+      setState(() => _isBooking = false);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Booking successful')));
+      }
+    } catch (e) {
+      debugPrint('========== TOUR DETAIL ERROR ==========>');
+      debugPrint(e.toString());
+      setState(() => _isBooking = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Booking failed: ${e.toString()}')),
+        );
+      }
+    }
+  }
+
   // 1. Ảnh bìa (Đã dùng ảnh động widget.imgUrl)
   Widget _buildHeaderImage(BuildContext context) {
     return Stack(
       children: [
         Image.network(
-          widget.imgUrl, // Lấy ảnh từ Explore truyền sang
+          (_tour?.images.isNotEmpty ?? false)
+              ? _tour!.images.first
+              : widget.imgUrl, // use API image if available
           height: 250,
           width: double.infinity,
           fit: BoxFit.cover,
@@ -208,13 +279,13 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
               ),
               const SizedBox(height: 8),
               Row(
-                children: const [
+                children: [
                   Text(
                     'Provider    ',
                     style: TextStyle(color: hintColor, fontSize: 13),
                   ),
                   Text(
-                    'dulichviet',
+                    _tour?.provider.firstName ?? 'dulichviet',
                     style: TextStyle(
                       color: primaryColor,
                       fontWeight: FontWeight.bold,
@@ -230,7 +301,7 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              widget.price, // Lấy giá từ Explore truyền sang
+              _tour?.price ?? widget.price, // prefer API price
               style: const TextStyle(
                 color: primaryColor,
                 fontSize: 20,
@@ -251,7 +322,7 @@ class _TourDetailScreenState extends State<TourDetailScreen> {
       ],
     );
   }
-  
+
   // 3. Khung Summary (Cập nhật tên tour theo dữ liệu động)
   Widget _buildSummaryCard() {
     return Container(

@@ -27,11 +27,16 @@ class ConversationService {
 
   Future<List<Conversation>> getConversations() async {
     try {
+      print('[API REQUEST]');
+      print({'method': 'GET', 'url': '/api/v1/conversations', 'params': null});
+
       final response = await _apiClient.get('/conversations');
+      print('[API RESPONSE] ${response.data}');
 
       final conversations = (response.data['data'] as List)
           .map((c) => Conversation.fromJson(c as Map<String, dynamic>))
           .toList();
+      print('[FETCH CONVERSATIONS] $conversations');
       return conversations;
     } on DioException catch (e) {
       throw _handleError(e);
@@ -44,14 +49,24 @@ class ConversationService {
     int offset = 0,
   }) async {
     try {
+      print('[API REQUEST]');
+      print({
+        'method': 'GET',
+        'url': '/api/v1/conversations/$conversationId/messages',
+        'params': {'limit': limit, 'offset': offset},
+      });
+
       final response = await _apiClient.get(
         '/conversations/$conversationId/messages',
         queryParameters: {'limit': limit, 'offset': offset},
       );
 
+      print('[API RESPONSE] ${response.data}');
+
       final messages = (response.data['data'] as List)
           .map((m) => Message.fromJson(m as Map<String, dynamic>))
           .toList();
+      print('[FETCH MESSAGES] $messages');
       return messages;
     } on DioException catch (e) {
       throw _handleError(e);
@@ -65,6 +80,16 @@ class ConversationService {
     Map<String, dynamic>? attachments,
   }) async {
     try {
+      print('[SEND MESSAGE]');
+      print({
+        'conversationId': conversationId,
+        'body': {
+          'content': content,
+          'content_type': contentType,
+          'attachments': attachments,
+        },
+      });
+
       final response = await _apiClient.post(
         '/conversations/$conversationId/messages',
         data: {
@@ -73,6 +98,8 @@ class ConversationService {
           'attachments': attachments,
         },
       );
+
+      print('[NEW MESSAGE RESPONSE] ${response.data}');
 
       final data = response.data['data'] as Map<String, dynamic>;
       return Message.fromJson(data);

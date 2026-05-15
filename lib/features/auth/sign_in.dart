@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../routes/app_router.dart';
 import 'widgets/auth_header.dart';
 import 'services/auth_services.dart';
@@ -17,7 +18,13 @@ class _SignInScreenState extends State<SignInScreen> {
 
   bool _isLoading = false;
 
-  final AuthService _authService = AuthService();
+  late final AuthService _authService;
+
+  @override
+  void initState() {
+    super.initState();
+    _authService = context.read<AuthService>();
+  }
 
   void _handleSignIn() async {
     // 1. Lấy dữ liệu

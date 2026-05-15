@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../models/index.dart';
 import 'api_client.dart';
 
@@ -35,10 +36,24 @@ class GuideService {
 
   Future<Guide> getGuideById(String guideId) async {
     try {
-      final response = await _apiClient.get('/guides/$guideId');
+      final url = '/guides/$guideId';
+      debugPrint('========== GUIDE DETAIL REQUEST ==========');
+      debugPrint(url.toString());
+
+      final response = await _apiClient.get(url);
+
+      debugPrint('========== GUIDE DETAIL RESPONSE ==========');
+      try {
+        debugPrint(response.data.toString());
+      } catch (_) {
+        debugPrint('<non-printable response>');
+      }
+
       final data = response.data['data'] as Map<String, dynamic>;
       return Guide.fromJson(data);
     } on DioException catch (e) {
+      debugPrint('========== GUIDE DETAIL ERROR ==========');
+      debugPrint(e.toString());
       throw _handleError(e);
     }
   }

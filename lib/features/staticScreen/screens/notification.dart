@@ -1,5 +1,8 @@
-import 'package:flutter/material.dart';
-import '../core/constants.dart'; // Đảm bảo import file chứa primaryColor
+import 'package:flutter/material.dart' hide Notification;
+import 'package:provider/provider.dart';
+import '../core/constants.dart';
+import '../providers/index.dart';
+import '../models/index.dart';
 
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
@@ -9,44 +12,17 @@ class NotificationScreen extends StatefulWidget {
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
-  // Dữ liệu giả lập (Dummy Data) giống trong hình
-  final List<Map<String, dynamic>> _notifications = [
-    {
-      'id': 1,
-      'avatar':
-          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&q=80&w=100', // Hình nam
-      'name': 'Tuan Tran',
-      'message':
-          'accepted your request for the trip in Danang, Vietnam on Jan 20, 2020',
-      'date': 'Jan 16',
-      'type': 'accept', // Dùng để xác định icon badge
-      'hasButton': false,
-      'isRead': true,
-    },
-    {
-      'id': 2,
-      'avatar':
-          'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=100', // Hình nữ
-      'name': 'Emmy',
-      'message':
-          'sent you an offer for the trip in Ho Chi Minh, Vietnam on Feb 12, 2020',
-      'date': 'Jan 16',
-      'type': 'offer',
-      'hasButton': false,
-      'isRead': true,
-    },
-    {
-      'id': 3,
-      'avatar': 'LOGO', // Đánh dấu là logo app
-      'name': 'System',
-      'message':
-          'Thanks! Your trip in Danang, Vietnam on Jan 20, 2020 has been finished. Please leave a review for the guide Tuan Tran.',
-      'date': 'Jan 24',
-      'type': 'review',
-      'hasButton': true, // Có nút Leave Review
-      'isRead': false,
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      final provider = Provider.of<NotificationProvider>(
+        context,
+        listen: false,
+      );
+      provider.fetchNotifications();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,19 +32,80 @@ class _NotificationScreenState extends State<NotificationScreen> {
         children: [
           _buildHeader(),
           Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: _notifications.length,
-              separatorBuilder: (context, index) =>
-                  const Divider(height: 1, color: Color(0xFFEEEEEE)),
-              itemBuilder: (context, index) {
-                return _buildNotificationItem(_notifications[index]);
+            child: Consumer<NotificationProvider>(
+              builder: (context, provider, _) {
+                if (provider.isLoading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                if (provider.notifications.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.notifications_off,
+                          size: 64,
+                          color: Colors.grey.shade300,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'No notifications',
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView.separated(
+                  padding: EdgeInsets.zero,
+                  itemCount: provider.notifications.length,
+                  separatorBuilder: (context, index) =>
+                      const Divider(height: 1, color: Color(0xFFEEEEEE)),
+                  itemBuilder: (context, index) {
+                    return _buildNotificationItem(
+                      provider.notifications[index],
+                      () => _markAsRead(provider.notifications[index].id),
+                    );
+                  },
+                );
               },
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _markAsRead(String notificationId) async {
+    final provider = Provider.of<NotificationProvider>(context, listen: false);
+    await provider.markSingleAsRead(notificationId);
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  String _notificationMessage(Notification notification) {
+    final payload = notification.payload;
+    switch (notification.type) {
+      case 'offer':
+        return payload['offer_id'] != null
+            ? 'You received a new offer for trip ${payload['trip_id'] ?? ''}.'
+            : 'You received a new offer.';
+      case 'accept':
+        return payload['trip_id'] != null
+            ? 'Your request for trip ${payload['trip_id']} was accepted.'
+            : 'Your request was accepted.';
+      case 'review':
+        return 'Your trip is complete. Please leave a review.';
+      default:
+        return 'You have a new notification.';
+    }
   }
 
   // Widget Header với hình nền
@@ -157,9 +194,16 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   // Widget hiển thị từng item thông báo
-  Widget _buildNotificationItem(Map<String, dynamic> data) {
+  Widget _buildNotificationItem(
+    Notification notification,
+    VoidCallback onMarkAsRead,
+  ) {
+    final isRead = notification.isRead;
+    final message = _notificationMessage(notification);
+    final date = _formatDate(notification.createdAt);
+
     return Container(
-      color: Colors.white,
+      color: isRead ? Colors.white : Colors.blue.shade50,
       padding: const EdgeInsets.all(20),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,25 +213,20 @@ class _NotificationScreenState extends State<NotificationScreen> {
             children: [
               Container(
                 margin: const EdgeInsets.only(right: 5, bottom: 5),
-                child: data['avatar'] == 'LOGO'
-                    ? CircleAvatar(
-                        radius: 25,
-                        backgroundColor: primaryColor,
-                        child: const Icon(
-                          Icons.card_travel, // Đã thay thế Icons.mode_travel
-                          color: Colors.white,
-                        ),
-                      )
-                    : CircleAvatar(
-                        radius: 25,
-                        backgroundImage: NetworkImage(data['avatar']),
-                      ),
+                child: CircleAvatar(
+                  radius: 25,
+                  backgroundColor: primaryColor,
+                  child: Icon(
+                    _badgeIconData(notification.type),
+                    color: Colors.white,
+                  ),
+                ),
               ),
               // Badge Icon nhỏ ở góc
               Positioned(
                 right: 0,
                 bottom: 0,
-                child: _buildBadgeIcon(data['type']),
+                child: _buildBadgeIcon(notification.type),
               ),
             ],
           ),
@@ -197,55 +236,38 @@ class _NotificationScreenState extends State<NotificationScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                RichText(
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: Color(0xFF333333),
-                      height: 1.4,
-                    ),
-                    children: [
-                      // Nếu không phải system thì in đậm tên
-                      if (data['name'] != 'System')
-                        TextSpan(
-                          text: '${data['name']} ', // Tên người dùng
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                          ), // Có thể bỏ bold nếu muốn giống y hệt hình
-                        ),
-                      TextSpan(text: data['message']),
-                    ],
+                Text(
+                  message,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: Color(0xFF333333),
+                    height: 1.4,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  data['date'],
+                  date,
                   style: const TextStyle(color: Colors.grey, fontSize: 13),
                 ),
-
-                // Nút "Leave Review" nếu có
-                if (data['hasButton'])
+                if (!isRead)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: ElevatedButton(
-                      onPressed: () {},
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor, // Màu xanh chủ đạo
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(5),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: onMarkAsRead,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 10,
-                        ),
-                      ),
-                      child: const Text(
-                        'Leave Review',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        child: const Text('Mark as read'),
                       ),
                     ),
                   ),
@@ -255,6 +277,19 @@ class _NotificationScreenState extends State<NotificationScreen> {
         ],
       ),
     );
+  }
+
+  IconData _badgeIconData(String type) {
+    switch (type) {
+      case 'accept':
+        return Icons.location_on;
+      case 'offer':
+        return Icons.description;
+      case 'review':
+        return Icons.edit;
+      default:
+        return Icons.notifications;
+    }
   }
 
   // Helper tạo Badge Icon (tròn nhỏ)

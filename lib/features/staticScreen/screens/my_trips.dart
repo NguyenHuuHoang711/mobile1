@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../core/constants.dart';
 import 'create_new_trip.dart'; // Đã thêm import trang Create New Trip
 import 'trip_detail.dart'; // Đã thêm import trang Trip Detail
+import 'package:provider/provider.dart';
+import '../services/trip_service.dart';
+import '../services/user_service.dart';
+import '../models/index.dart';
 
 class MyTripsScreen extends StatefulWidget {
   const MyTripsScreen({super.key});
@@ -18,6 +22,67 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     'Past Trips',
     'Wish List',
   ];
+
+  String? _currentUserId;
+  Map<int, List<Trip>> _tripCache = {}; // Cache trips by tab index
+  Map<int, bool> _tripLoading = {}; // Track loading state per tab
+  Map<int, String?> _tripError = {}; // Track error state per tab
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeUser();
+  }
+
+  Future<void> _initializeUser() async {
+    final userService = Provider.of<UserService>(context, listen: false);
+    try {
+      final user = await userService.getCurrentUser();
+      if (!mounted) return;
+      setState(() => _currentUserId = user.id);
+      await _fetchTripsForTab(_selectedTab);
+    } catch (e) {
+      debugPrint('Error fetching current user: $e');
+    }
+  }
+
+  Future<void> _fetchTripsForTab(int tabIndex) async {
+    if (_tripCache.containsKey(tabIndex)) {
+      return; // Already loaded
+    }
+
+    if (_currentUserId == null) return;
+
+    setState(() => _tripLoading[tabIndex] = true);
+
+    final tripService = Provider.of<TripService>(context, listen: false);
+    final statusMap = {0: 'open', 1: 'booked', 2: 'completed', 3: 'wishlist'};
+
+    try {
+      debugPrint('========== FETCH MY TRIPS ==========');
+      final trips = await tripService.getTrips(
+        ownerId: _currentUserId,
+        status: statusMap[tabIndex],
+      );
+      debugPrint(trips.toString());
+
+      debugPrint('========== TRIPS RENDER ==========');
+      debugPrint(trips.map((t) => t.toJson()).toString());
+
+      setState(() {
+        _tripCache[tabIndex] = trips;
+        _tripLoading[tabIndex] = false;
+        _tripError[tabIndex] = null;
+      });
+    } catch (e) {
+      debugPrint('========== TRIPS ERROR ==========');
+      debugPrint(e.toString());
+      setState(() {
+        _tripLoading[tabIndex] = false;
+        _tripError[tabIndex] = e.toString();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +123,16 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
           height: 140,
           width: double.infinity,
           fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            height: 140,
+            width: double.infinity,
+            color: Colors.grey.shade300,
+            child: const Icon(
+              Icons.image_not_supported,
+              size: 40,
+              color: Colors.white70,
+            ),
+          ),
         ),
         Container(
           height: 140,
@@ -112,7 +187,15 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
           children: List.generate(_tabs.length, (index) {
             bool isActive = _selectedTab == index;
             return GestureDetector(
-              onTap: () => setState(() => _selectedTab = index),
+              onTap: () {
+                setState(() => _selectedTab = index);
+                if (index < 3 && _currentUserId != null) {
+                  final isLoading = _tripLoading[index] ?? false;
+                  if (!_tripCache.containsKey(index) && !isLoading) {
+                    _fetchTripsForTab(index);
+                  }
+                }
+              },
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 5),
                 padding: const EdgeInsets.symmetric(
@@ -143,150 +226,8 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
   // 3. NỘI DUNG TỪNG TAB
   // ==========================================
   Widget _buildListContent() {
-    if (_selectedTab == 0) {
-      return ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          _buildTripCard(
-            title: 'Dragon Bridge Trip',
-            date: 'Jan 30, 2020',
-            time: '13:00 - 15:00',
-            guideName: 'Tuan Tran',
-            location: 'Da Nang, Vietnam',
-            imgUrl:
-                'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&q=80&w=600',
-            avatars: [
-              'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&q=80&w=100',
-            ],
-            badge: _buildBadge(
-              'Mark Finished',
-              color: Colors.black.withOpacity(0.6),
-              icon: Icons.check,
-            ),
-            buttons: [
-              _buildOutlineButton(
-                'Detail',
-                onTap: () {
-                  // Mở màn hình Trip Detail
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const TripDetailScreen(),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ],
-      );
-    } else if (_selectedTab == 1) {
-      return ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          _buildTripCard(
-            title: 'Ho Guom Trip',
-            date: 'Feb 2, 2020',
-            time: '8:00 - 10:00',
-            guideName: 'Emmy',
-            location: 'Hanoi, Vietnam',
-            imgUrl:
-                'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=600',
-            avatars: [
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100',
-            ],
-            buttons: [
-              _buildOutlineButton('Detail'),
-              _buildOutlineButton('Chat'),
-              _buildFilledButton('Pay'),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _buildTripCard(
-            title: 'Ho Chi Minh Mausoleum',
-            date: 'Feb 2, 2020',
-            time: '8:00 - 10:00',
-            guideName: 'Emmy',
-            location: 'Hanoi, Vietnam',
-            imgUrl:
-                'https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&q=80&w=600',
-            avatars: [
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100',
-            ],
-            badge: _buildBadge('Waiting', color: Colors.blue),
-            buttons: [_buildOutlineButton('Detail')],
-          ),
-          const SizedBox(height: 20),
-          _buildTripCard(
-            title: 'Duc Ba Church',
-            date: 'Feb 2, 2020',
-            time: '8:00 - 10:00',
-            guideName: 'Waiting for offers',
-            location: 'Ho Chi Minh, Vietnam',
-            imgUrl:
-                'https://images.unsplash.com/photo-1542314831-c6a4d14b83cc?auto=format&fit=crop&q=80&w=600',
-            badge: _buildBadge('Bidding', color: Colors.orange),
-            avatars: [
-              'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&q=80&w=100',
-              'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=100',
-            ],
-            extraAvatars: 3,
-            buttons: [
-              _buildOutlineButton('Detail'),
-              _buildOutlineButton('Chat'),
-            ],
-          ),
-          const SizedBox(height: 20),
-          _buildTripCard(
-            title: 'Ho Chi Minh Mausoleum',
-            date: 'Feb 2, 2020',
-            time: '8:00 - 10:00',
-            guideName: 'Choose another Guide',
-            location: 'Hanoi, Vietnam',
-            imgUrl:
-                'https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&q=80&w=600',
-            isPlaceholderAvatar: true,
-            buttons: [
-              _buildOutlineButton('Detail'),
-              _buildFilledButton('Choose another Guide'),
-            ],
-          ),
-        ],
-      );
-    } else if (_selectedTab == 2) {
-      return ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          _buildTripCard(
-            title: 'Quoc Tu Giam Temple',
-            date: 'Feb 2, 2020',
-            time: '8:00 - 10:00',
-            guideName: 'Emmy',
-            location: 'Hanoi, Vietnam',
-            imgUrl:
-                'https://images.unsplash.com/photo-1542314831-c6a4d14b83cc?auto=format&fit=crop&q=80&w=600',
-            avatars: [
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100',
-            ],
-            buttons: [],
-          ),
-          const SizedBox(height: 20),
-          _buildTripCard(
-            title: 'Dinh Doc Lap',
-            date: 'Feb 2, 2020',
-            time: '8:00 - 10:00',
-            guideName: 'Khai Ho',
-            location: 'Ho Chi Minh, Vietnam',
-            imgUrl:
-                'https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&q=80&w=600',
-            avatars: [
-              'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=100',
-            ],
-            buttons: [],
-          ),
-        ],
-      );
-    } else {
+    // Handle wishlist tab separately (no API)
+    if (_selectedTab == 3) {
       return ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -303,6 +244,113 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
           ),
         ],
       );
+    }
+
+    // Fetch trips from API for other tabs
+    if (_currentUserId == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final isLoading = _tripLoading[_selectedTab] ?? false;
+    final error = _tripError[_selectedTab];
+    final trips = _tripCache[_selectedTab] ?? [];
+
+    if (isLoading && trips.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (error != null && trips.isEmpty) {
+      return Center(
+        child: Text(
+          'Error: ${error.split(':').last.trim()}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.red),
+        ),
+      );
+    }
+
+    if (trips.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.shopping_bag,
+                size: 64,
+                color: Colors.grey.withOpacity(0.5),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No trips',
+                style: TextStyle(
+                  fontSize: 16,
+                  color: Colors.grey.withOpacity(0.7),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(20),
+      itemCount: trips.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 20),
+      itemBuilder: (_, index) {
+        final trip = trips[index];
+        return _buildTripCard(
+          title: trip.title,
+          date: trip.date,
+          time: trip.startTime.isNotEmpty
+              ? '${trip.startTime} - ${trip.endTime}'
+              : '',
+          guideName: trip.guide?.firstName ?? 'N/A',
+          location: trip.location,
+          imgUrl:
+              'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&q=80&w=600',
+          avatars: trip.guide?.avatarUrl != null
+              ? [trip.guide!.avatarUrl!]
+              : [],
+          badge: trip.status.isNotEmpty
+              ? _buildBadge(
+                  trip.status.replaceFirst(
+                    trip.status[0],
+                    trip.status[0].toUpperCase(),
+                  ),
+                  color: _getStatusColor(trip.status),
+                )
+              : null,
+          buttons: [
+            _buildOutlineButton(
+              'Detail',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => TripDetailScreen(tripId: trip.id),
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'current':
+        return Colors.blue;
+      case 'upcoming':
+        return Colors.orange;
+      case 'completed':
+        return Colors.green;
+      default:
+        return Colors.grey;
     }
   }
 
@@ -349,6 +397,16 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                   height: 140,
                   width: double.infinity,
                   fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    height: 140,
+                    width: double.infinity,
+                    color: Colors.grey.shade200,
+                    child: const Icon(
+                      Icons.broken_image,
+                      size: 40,
+                      color: Colors.black26,
+                    ),
+                  ),
                 ),
               ),
               Positioned(
@@ -662,6 +720,16 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                   height: 160,
                   width: double.infinity,
                   fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    height: 160,
+                    width: double.infinity,
+                    color: Colors.grey.shade200,
+                    child: const Icon(
+                      Icons.broken_image,
+                      size: 40,
+                      color: Colors.black26,
+                    ),
+                  ),
                 ),
               ),
               Positioned(

@@ -17,6 +17,7 @@ Future<void> main() async {
   final tourService = TourService(apiClient);
   final tripService = TripService(apiClient);
   final newsService = NewsService(apiClient);
+  final notificationService = NotificationService(apiClient);
 
   final authProvider = await AuthProvider.create(authService, userService);
 
@@ -30,11 +31,15 @@ Future<void> main() async {
         Provider<TourService>.value(value: tourService),
         Provider<TripService>.value(value: tripService),
         Provider<NewsService>.value(value: newsService),
+        Provider<NotificationService>.value(value: notificationService),
         ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
         ChangeNotifierProvider(create: (_) => GuideProvider(guideService)),
         ChangeNotifierProvider(create: (_) => TourProvider(tourService)),
         ChangeNotifierProvider(create: (_) => TripProvider(tripService)),
         ChangeNotifierProvider(create: (_) => NewsProvider(newsService)),
+        ChangeNotifierProvider(
+          create: (_) => NotificationProvider(notificationService),
+        ),
       ],
       child: const MyApp(),
     ),

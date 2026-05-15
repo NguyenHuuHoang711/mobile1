@@ -1,38 +1,98 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../core/constants.dart';
+import '../providers/index.dart';
 
-class GuideDetailScreen extends StatelessWidget {
-  // Thêm 3 biến này để nhận dữ liệu từ trang Explore truyền sang
-  final String name;
-  final String location;
-  final String avatar;
+class GuideDetailScreen extends StatefulWidget {
+  final String? guideId;
+  final String? name;
+  final String? location;
+  final String? avatar;
 
   const GuideDetailScreen({
     super.key,
-    required this.name,
-    required this.location,
-    required this.avatar,
+    this.guideId,
+    this.name,
+    this.location,
+    this.avatar,
   });
 
   @override
+  State<GuideDetailScreen> createState() => _GuideDetailScreenState();
+}
+
+class _GuideDetailScreenState extends State<GuideDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Only fetch if guideId is provided
+    if (widget.guideId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        context.read<GuideProvider>().fetchGuide(widget.guideId!);
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // Case 1: If guideId is provided, fetch from API via Provider
+    if (widget.guideId != null) {
+      return Consumer<GuideProvider>(
+        builder: (context, guideProvider, _) {
+          final guide = guideProvider.selectedGuide;
+
+          if (guideProvider.isLoading) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (guide == null) {
+            return Scaffold(
+              appBar: AppBar(title: const Text('Guide Details')),
+              body: const Center(child: Text('Guide not found')),
+            );
+          }
+
+          return _buildGuideScreen(context, guide);
+        },
+      );
+    }
+
+    // Case 2: If name, location, avatar are provided, use them directly (for backward compatibility)
+    if (widget.name != null &&
+        widget.location != null &&
+        widget.avatar != null) {
+      // Create a mock guide object for display
+      return _buildGuideScreenWithData(context);
+    }
+
+    // Case 3: No data provided
+    return Scaffold(
+      appBar: AppBar(title: const Text('Guide Details')),
+      body: const Center(child: Text('No guide data provided')),
+    );
+  }
+
+  // Build screen with fetched guide data
+  Widget _buildGuideScreen(BuildContext context, guide) {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildCoverAndAvatar(context),
+            _buildCoverAndAvatar(context, guide),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildProfileInfo(),
+                  _buildProfileInfo(guide),
                   const SizedBox(height: 20),
-                  _buildIntroAndVideo(),
+                  _buildIntroAndVideo(guide),
                   const SizedBox(height: 25),
-                  _buildPricingTable(),
+                  _buildPricingTable(guide),
                   const SizedBox(height: 30),
                   _buildExperiencesSection(),
                   const SizedBox(height: 30),
@@ -47,19 +107,50 @@ class GuideDetailScreen extends StatelessWidget {
     );
   }
 
-  // 1. Ảnh bìa & Avatar & Nút Back
-  Widget _buildCoverAndAvatar(BuildContext context) {
+  // Build screen with passed-in data (backward compatibility)
+  Widget _buildGuideScreenWithData(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildCoverAndAvatarWithData(context),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildProfileInfoWithData(),
+                  const SizedBox(height: 20),
+                  _buildIntroAndVideoSimple(),
+                  const SizedBox(height: 25),
+                  _buildPricingTableSimple(),
+                  const SizedBox(height: 30),
+                  _buildExperiencesSection(),
+                  const SizedBox(height: 30),
+                  _buildReviewsSection(),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Helper methods for backward-compatible data path
+  Widget _buildCoverAndAvatarWithData(BuildContext context) {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Cover Image
         Image.network(
           'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&q=80&w=800',
           height: 180,
           width: double.infinity,
           fit: BoxFit.cover,
         ),
-        // Nút Back
         Positioned(
           top: 40,
           left: 10,
@@ -68,7 +159,6 @@ class GuideDetailScreen extends StatelessWidget {
             onPressed: () => Navigator.pop(context),
           ),
         ),
-        // Avatar động (lấy từ biến avatar)
         Positioned(
           bottom: -40,
           left: 20,
@@ -80,7 +170,7 @@ class GuideDetailScreen extends StatelessWidget {
             ),
             child: CircleAvatar(
               radius: 40,
-              backgroundImage: NetworkImage(avatar),
+              backgroundImage: NetworkImage(widget.avatar ?? ''),
             ),
           ),
         ),
@@ -88,21 +178,18 @@ class GuideDetailScreen extends StatelessWidget {
     );
   }
 
-  // 2. Thông tin cá nhân (Tên, Đánh giá, Nút Chọn)
-  Widget _buildProfileInfo() {
+  Widget _buildProfileInfoWithData() {
     return Padding(
       padding: const EdgeInsets.only(top: 50),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Info trái
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Tên động (lấy từ biến name)
               Text(
-                name,
+                widget.name ?? 'Guide',
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
@@ -129,9 +216,154 @@ class GuideDetailScreen extends StatelessWidget {
                 children: [
                   const Icon(Icons.location_on, color: primaryColor, size: 14),
                   const SizedBox(width: 2),
-                  // Địa điểm động (lấy từ biến location)
                   Text(
-                    location,
+                    widget.location ?? 'Location',
+                    style: const TextStyle(color: primaryColor, fontSize: 12),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIntroAndVideoSimple() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Short Introduction: Lorem Ipsum is simply dummy text of the printing and typesetting industry.',
+          style: TextStyle(color: textColor, fontSize: 13, height: 1.5),
+        ),
+        const SizedBox(height: 15),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Image.network(
+                'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&q=80&w=600',
+                height: 160,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+              Container(color: Colors.black.withOpacity(0.2), height: 160),
+              const Icon(Icons.play_circle_fill, color: primaryColor, size: 50),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPricingTableSimple() {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Column(
+        children: [
+          _buildPriceRow('1 - 3 Travelers', '\$10/hour'),
+          const Divider(height: 1, color: Colors.grey),
+          _buildPriceRow('4 - 6 Travelers', '\$14/hour'),
+          const Divider(height: 1, color: Colors.grey),
+          _buildPriceRow('7 - 9 Travelers', '\$17/hour'),
+        ],
+      ),
+    );
+  }
+
+  // 1. Ảnh bìa & Avatar & Nút Back
+  Widget _buildCoverAndAvatar(BuildContext context, guide) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Cover Image
+        Image.network(
+          'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&q=80&w=800',
+          height: 180,
+          width: double.infinity,
+          fit: BoxFit.cover,
+        ),
+        // Nút Back
+        Positioned(
+          top: 40,
+          left: 10,
+          child: IconButton(
+            icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
+        // Avatar động (lấy từ guide)
+        Positioned(
+          bottom: -40,
+          left: 20,
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: CircleAvatar(
+              radius: 40,
+              backgroundImage: NetworkImage(
+                guide.user.avatarUrl ??
+                    'https://images.unsplash.com/photo-1527980965255-d3b416303d12?auto=format&fit=crop&q=80&w=200',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 2. Thông tin cá nhân (Tên, Đánh giá, Nút Chọn)
+  Widget _buildProfileInfo(guide) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 50),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Info trái
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Tên động (lấy từ guide)
+              Text(
+                guide.user.fullName,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  _buildStars(5),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${guide.reviewCount} Reviews',
+                    style: const TextStyle(color: hintColor, fontSize: 12),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              const Text(
+                'Vietnamese • English • Korean',
+                style: TextStyle(color: hintColor, fontSize: 12),
+              ),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  const Icon(Icons.location_on, color: primaryColor, size: 14),
+                  const SizedBox(width: 2),
+                  // Địa điểm động (lấy từ guide)
+                  Text(
+                    guide.location,
                     style: const TextStyle(color: primaryColor, fontSize: 12),
                   ),
                 ],
@@ -164,13 +396,14 @@ class GuideDetailScreen extends StatelessWidget {
   }
 
   // 3. Giới thiệu & Video
-  Widget _buildIntroAndVideo() {
+  Widget _buildIntroAndVideo(guide) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Short Introduction: Lorem Ipsum is simply dummy text of the printing and typesetting industry. Lorem Ipsum has been the industry\'s standard dummy text ever since the 1500s...',
-          style: TextStyle(color: textColor, fontSize: 13, height: 1.5),
+        Text(
+          guide.description ??
+              'Short Introduction: Lorem Ipsum is simply dummy text of the printing and typesetting industry.',
+          style: const TextStyle(color: textColor, fontSize: 13, height: 1.5),
         ),
         const SizedBox(height: 15),
         // Khung Video
@@ -195,7 +428,7 @@ class GuideDetailScreen extends StatelessWidget {
   }
 
   // 4. Bảng giá (Pricing)
-  Widget _buildPricingTable() {
+  Widget _buildPricingTable(guide) {
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: Colors.grey.shade300),
@@ -203,11 +436,17 @@ class GuideDetailScreen extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _buildPriceRow('1 - 3 Travelers', '\$10/hour'),
+          _buildPriceRow('1 - 3 Travelers', '\$${guide.pricePerHour}/hour'),
           const Divider(height: 1, color: Colors.grey),
-          _buildPriceRow('4 - 6 Travelers', '\$14/hour'),
+          _buildPriceRow(
+            '4 - 6 Travelers',
+            '\$${(guide.pricePerHour * 1.4).toStringAsFixed(2)}/hour',
+          ),
           const Divider(height: 1, color: Colors.grey),
-          _buildPriceRow('7 - 9 Travelers', '\$17/hour'),
+          _buildPriceRow(
+            '7 - 9 Travelers',
+            '\$${(guide.pricePerHour * 1.7).toStringAsFixed(2)}/hour',
+          ),
         ],
       ),
     );
@@ -292,7 +531,11 @@ class GuideDetailScreen extends StatelessWidget {
                     height: double.infinity,
                     errorBuilder: (context, error, stackTrace) => Container(
                       color: Colors.grey[200],
-                      child: const Icon(Icons.broken_image, color: Colors.grey, size: 32),
+                      child: const Icon(
+                        Icons.broken_image,
+                        color: Colors.grey,
+                        size: 32,
+                      ),
                     ),
                   ),
                 ),
@@ -311,10 +554,15 @@ class GuideDetailScreen extends StatelessWidget {
                           'https://images.unsplash.com/photo-1528360983277-13d401cdc186?auto=format&fit=crop&q=80&w=200',
                           fit: BoxFit.cover,
                           width: double.infinity,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            color: Colors.grey[200],
-                            child: const Icon(Icons.broken_image, color: Colors.grey, size: 24),
-                          ),
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                color: Colors.grey[200],
+                                child: const Icon(
+                                  Icons.broken_image,
+                                  color: Colors.grey,
+                                  size: 24,
+                                ),
+                              ),
                         ),
                       ),
                     ),
@@ -328,10 +576,15 @@ class GuideDetailScreen extends StatelessWidget {
                           'https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&q=80&w=200',
                           fit: BoxFit.cover,
                           width: double.infinity,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            color: Colors.grey[200],
-                            child: const Icon(Icons.broken_image, color: Colors.grey, size: 24),
-                          ),
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                color: Colors.grey[200],
+                                child: const Icon(
+                                  Icons.broken_image,
+                                  color: Colors.grey,
+                                  size: 24,
+                                ),
+                              ),
                         ),
                       ),
                     ),

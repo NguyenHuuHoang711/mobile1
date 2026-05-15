@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
 import 'chat_detail.dart';
+import 'package:provider/provider.dart';
+import '../services/conversation_service.dart';
+import '../services/api_client.dart';
+import '../models/index.dart';
 
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key});
@@ -65,6 +69,9 @@ class ChatScreen extends StatelessWidget {
   }
 
   Widget _buildChatList(BuildContext context) {
+    final apiClient = Provider.of<ApiClient>(context, listen: false);
+    final conversationService = ConversationService(apiClient);
+
     return Column(
       children: [
         Padding(
@@ -94,35 +101,56 @@ class ChatScreen extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            children: [
-              _buildChatItem(
-                context,
-                name: 'Tuan Tran',
-                message: "It's a beautiful place",
-                time: '10:30 AM',
-                avatar:
-                    'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&q=80&w=100',
-              ),
-              _buildChatItem(
-                context,
-                name: 'Emmy',
-                message: "We can start at 8am",
-                time: '10:30 AM',
-                avatar:
-                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100',
-                unreadCount: 2,
-              ),
-              _buildChatItem(
-                context,
-                name: 'Khai Ho',
-                message: "See you tomorrow",
-                time: '11:30 AM',
-                avatar:
-                    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=100',
-              ),
-            ],
+          child: FutureBuilder<List<Conversation>>(
+            future: conversationService.getConversations(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                print('[API ERROR] ${snapshot.error}');
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text('Error: ${snapshot.error}'),
+                  ),
+                );
+              }
+
+              final conversations = snapshot.data ?? [];
+              print('[FETCH CONVERSATIONS] $conversations');
+
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: conversations.length,
+                itemBuilder: (context, index) {
+                  final conv = conversations[index];
+                  // Safe fallbacks
+                  final otherUser = conv.users.isNotEmpty
+                      ? conv.users.first
+                      : null;
+                  final name = otherUser != null
+                      ? otherUser.fullName
+                      : (conv.title ?? 'Conversation');
+                  final avatar =
+                      otherUser?.avatarUrl ?? 'https://via.placeholder.com/100';
+                  final time = conv.createdAt
+                      .toIso8601String()
+                      .split('T')
+                      .last
+                      .split('.')
+                      .first;
+
+                  return _buildChatItem(
+                    context,
+                    name: name,
+                    message: conv.title ?? '',
+                    time: time,
+                    avatar: avatar,
+                  );
+                },
+              );
+            },
           ),
         ),
       ],

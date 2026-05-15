@@ -31,7 +31,11 @@ class AuthService {
         },
       );
 
-      return AuthResponse.fromJson(response.data as Map<String, dynamic>);
+      final authResponse = AuthResponse.fromJson(
+        response.data as Map<String, dynamic>,
+      );
+      _apiClient.setTokens(authResponse.accessToken, authResponse.refreshToken);
+      return authResponse;
     } on DioException catch (e) {
       debugPrint('AuthService.signUp failed: ${_describeDioError(e)}');
       throw _handleError(e);
@@ -48,7 +52,11 @@ class AuthService {
         data: {'email': email, 'password': password},
       );
 
-      return AuthResponse.fromJson(response.data as Map<String, dynamic>);
+      final authResponse = AuthResponse.fromJson(
+        response.data as Map<String, dynamic>,
+      );
+      _apiClient.setTokens(authResponse.accessToken, authResponse.refreshToken);
+      return authResponse;
     } on DioException catch (e) {
       debugPrint('AuthService.signIn failed: ${_describeDioError(e)}');
       throw _handleError(e);

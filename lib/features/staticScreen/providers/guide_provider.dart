@@ -38,7 +38,9 @@ class GuideProvider extends ChangeNotifier {
       );
       _isLoading = false;
       notifyListeners();
-    } catch (e) {
+    } catch (e, stacktrace) {
+      print('🔴 LỖI FETCH GUIDES: $e');
+      print('🔴 CHI TIẾT LỖI: $stacktrace');
       _error = e.toString();
       _isLoading = false;
       notifyListeners();

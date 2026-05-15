@@ -51,7 +51,9 @@ class TripProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return true;
-    } catch (e) {
+    } catch (e, stacktrace) {
+      print('🔴 [TripService] Lỗi Parse JSON hoặc logic: $e');
+      print('Chi tiết: $stacktrace');
       _error = e.toString();
       _isLoading = false;
       notifyListeners();
